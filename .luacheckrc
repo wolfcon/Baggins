@@ -521,4 +521,5 @@ globals = {
     "SortBags",
     "CLEAN_UP_BAGS",
     "GetMouseFocus",
+    "Constants",
 }
