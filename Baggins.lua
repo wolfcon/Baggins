@@ -1032,11 +1032,6 @@ local function IsEmptyKeyringSlot(slot)
 end
 
 function Baggins:CategoryMatchAdded(category, slot, isbank)
-    -- not include keyring empty slots
-    if IsEmptyKeyringSlot(slot) then
-        return
-    end
-
     local p = self.db.profile
     for bagid, bag in pairs(p.bags) do
         local bagframe = self.bagframes[bagid]
@@ -2130,26 +2125,43 @@ function Baggins:ReallyLayoutSection(sectionframe, cols)
             v:Hide()
         end
         for _, v in ipairs(sectionframe.layout) do
-            if (type(v) == "string" and self:IsSlotMine(bagid, secid, v, true)) or (type(v) == "table" and self:IsSlotMine(bagid, secid, v.slots)) then
+            local visibleSlots = {}
+            local visible = false
+
+            if type(v) == "string" then
+                if not IsEmptyKeyringSlot(v) then
+                    visible = true
+                end
+            elseif type(v) == "table" then
+                for slot in pairs(v.slots) do
+                    if not IsEmptyKeyringSlot(slot) then
+                        visibleSlots[#visibleSlots + 1] = slot
+                        visible = true
+                    end
+                end
+            end
+
+            if visible and (
+                (type(v) == "string" and self:IsSlotMine(bagid, secid, v, true))
+                or
+                (type(v) == "table" and self:IsSlotMine(bagid, secid, v.slots))
+            ) then
                 if type(v) == "table" then
                     sectionframe.items[itemframeno] = sectionframe.items[itemframeno] or self:CreateItemButton(sectionframe,itemframeno)
                     local itemframe = sectionframe.items[itemframeno]
                     itemframeno = itemframeno + 1
                     itemframe:SetPoint("TOPLEFT",sectionframe,"TOPLEFT",((itemnum-1)%cols)*39,-(BaseTop+(floor((itemnum-1)/cols)*39)))
-                    local bag, slot, itemid = GetSlotInfo(next(v.slots))
-                    if v.slotcount > 1 or ((p.compressall or p.compressempty) and not itemid) then
+
+                    local firstSlot = visibleSlots[1]
+                    local bag, slot, itemid = GetSlotInfo(firstSlot)
+
+                    if #visibleSlots > 1 or
+                        ((p.compressall or p.compressempty) and not itemid) then
                         itemframe.countoverride = true
                     else
                         itemframe.countoverride = nil
                     end
-                    if not itemframe.slots then
-                        itemframe.slots = {}
-                    else
-                        wipe(itemframe.slots)
-                    end
-                    for slot in pairs(v.slots) do --luacheck: ignore 421
-                        tinsert(itemframe.slots, slot)
-                    end
+                    itemframe.slots = visibleSlots
                     self:UpdateItemButton(sectionframe:GetParent(),itemframe,tonumber(bag),tonumber(slot))
 
                     itemframe:Show()
@@ -2157,12 +2169,12 @@ function Baggins:ReallyLayoutSection(sectionframe, cols)
                 sectionframe.itemcount = sectionframe.itemcount + 1
                 if itemnum == 1 then
                     totalwidth = 39
-                    totalheight = totalheight+39
-                elseif itemnum%cols == 1 then
-                    totalheight = totalheight+39
+                    totalheight = totalheight + 39
+                elseif itemnum % cols == 1 then
+                    totalheight = totalheight + 39
                 else
                     if itemnum <= cols then
-                        totalwidth = totalwidth+39
+                        totalwidth = totalwidth + 39
                     end
                 end
                 itemnum = itemnum + 1
@@ -3464,7 +3476,7 @@ function Baggins:UpdateItemButton(bagframe,button,bag,slot)
     button:SetID(slot)
     -- quest item glow introduced in 3.3 (with silly logic)
     local isQuestItem, questId, isActive, ContainerItemQuestInfo
-    if Baggins:IsRetailWow() or Baggins:IsWrathWow() then
+    if Baggins:IsRetailWow() or Baggins:IsWrathWow() or Baggins:IsForeverWow() then
         ContainerItemQuestInfo = GetContainerItemQuestInfo(bag, slot)
         isQuestItem = ContainerItemQuestInfo and ContainerItemQuestInfo.isQuestItem
         questId = ContainerItemQuestInfo and ContainerItemQuestInfo.questID
